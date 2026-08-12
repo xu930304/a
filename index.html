@@ -1,0 +1,1624 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>賽博救援：浮空重構 (Cyber Rescue: Hover Refactor)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;800;900&family=Share+Tech+Mono&family=Noto+Sans+TC:wght@400;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --primary-cyan: #00f3ff;
+      --primary-pink: #ff0055;
+      --neon-yellow: #ffe600;
+      --neon-green: #00ff66;
+      --bg-dark: #060812;
+      --panel-bg: rgba(10, 14, 28, 0.85);
+      --panel-border: rgba(0, 243, 255, 0.4);
+      --font-title: 'Orbitron', sans-serif;
+      --font-mono: 'Share Tech Mono', monospace;
+      --font-main: 'Noto Sans TC', sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-dark);
+      font-family: var(--font-main);
+      color: #ffffff;
+    }
+
+    #gameContainer {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: radial-gradient(circle at center, #0c1022 0%, #04060d 100%);
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      background: transparent;
+    }
+
+    /* UI Overlay */
+    .ui-layer {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 16px;
+    }
+
+    .ui-layer * {
+      pointer-events: auto;
+    }
+
+    /* Top HUD Bar */
+    .hud-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      width: 100%;
+      gap: 12px;
+    }
+
+    .hud-panel {
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      box-shadow: 0 0 15px rgba(0, 243, 255, 0.15), inset 0 0 10px rgba(0, 243, 255, 0.05);
+      border-radius: 6px;
+      padding: 10px 14px;
+      backdrop-filter: blur(8px);
+    }
+
+    /* Status Meters */
+    .status-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 220px;
+    }
+
+    .meter-label {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: #a0c0d0;
+      letter-spacing: 1px;
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 2px;
+    }
+
+    .meter-bar {
+      width: 100%;
+      height: 10px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 3px;
+      overflow: hidden;
+      position: relative;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+
+    .meter-fill {
+      height: 100%;
+      width: 100%;
+      transition: width 0.15s ease-out;
+    }
+
+    .fill-health {
+      background: linear-gradient(90deg, #ff0055 0%, #ff5500 50%, #00f3ff 100%);
+      box-shadow: 0 0 8px #00f3ff;
+    }
+
+    .fill-fuel {
+      background: linear-gradient(90deg, #ffe600 0%, #00ff66 100%);
+      box-shadow: 0 0 8px #00ff66;
+    }
+
+    .passenger-slots {
+      display: flex;
+      gap: 3px;
+      margin-top: 4px;
+    }
+
+    .pass-slot {
+      flex: 1;
+      height: 8px;
+      background: rgba(255, 255, 255, 0.15);
+      border-radius: 2px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+
+    .pass-slot.active {
+      background: var(--primary-cyan);
+      box-shadow: 0 0 6px var(--primary-cyan);
+      border-color: #ffffff;
+    }
+
+    /* Radar Mini-Map */
+    .radar-container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      flex: 1;
+      max-width: 500px;
+    }
+
+    .radar-box {
+      width: 100%;
+      height: 48px;
+      background: rgba(4, 10, 22, 0.9);
+      border: 1px solid var(--primary-cyan);
+      box-shadow: 0 0 10px rgba(0, 243, 255, 0.2);
+      border-radius: 4px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    #radarCanvas {
+      width: 100%;
+      height: 100%;
+    }
+
+    .radar-title {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--primary-cyan);
+      letter-spacing: 2px;
+      margin-top: 3px;
+      text-transform: uppercase;
+    }
+
+    /* Score & Stats */
+    .score-group {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      min-width: 180px;
+    }
+
+    .stat-value {
+      font-family: var(--font-title);
+      font-size: 20px;
+      font-weight: 800;
+      color: #ffffff;
+      text-shadow: 0 0 8px var(--primary-cyan);
+    }
+
+    .stat-sub {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--neon-yellow);
+    }
+
+    /* Controls Overlay & Audio Toggles */
+    .top-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 6px;
+    }
+
+    .btn-icon {
+      background: rgba(0, 243, 255, 0.1);
+      border: 1px solid var(--primary-cyan);
+      color: var(--primary-cyan);
+      border-radius: 4px;
+      padding: 4px 10px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .btn-icon:hover {
+      background: var(--primary-cyan);
+      color: #000;
+      box-shadow: 0 0 10px var(--primary-cyan);
+    }
+
+    /* Touch Controls */
+    .touch-controls {
+      display: none;
+      justify-content: space-between;
+      align-items: flex-end;
+      width: 100%;
+      padding-bottom: 10px;
+    }
+
+    @media (max-width: 900px), (pointer: coarse) {
+      .touch-controls {
+        display: flex;
+      }
+    }
+
+    .dpad-group, .action-group {
+      display: grid;
+      gap: 8px;
+    }
+
+    .dpad-group {
+      grid-template-columns: repeat(3, 50px);
+      grid-template-rows: repeat(2, 50px);
+    }
+
+    .action-group {
+      grid-template-columns: repeat(2, 60px);
+      grid-template-rows: repeat(2, 50px);
+    }
+
+    .touch-btn {
+      background: rgba(0, 243, 255, 0.15);
+      border: 1px solid var(--primary-cyan);
+      color: #fff;
+      border-radius: 8px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-family: var(--font-title);
+      font-size: 14px;
+      font-weight: bold;
+      touch-action: manipulation;
+    }
+
+    .touch-btn:active {
+      background: var(--primary-cyan);
+      color: #000;
+      box-shadow: 0 0 15px var(--primary-cyan);
+    }
+
+    /* Modal Screens */
+    .modal-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(4, 6, 14, 0.85);
+      backdrop-filter: blur(10px);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      z-index: 100;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease;
+    }
+
+    .modal-overlay.active {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .modal-card {
+      background: rgba(10, 15, 30, 0.95);
+      border: 2px solid var(--primary-cyan);
+      box-shadow: 0 0 30px rgba(0, 243, 255, 0.3), inset 0 0 15px rgba(0, 243, 255, 0.1);
+      border-radius: 12px;
+      padding: 36px 48px;
+      max-width: 600px;
+      width: 90%;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .modal-title {
+      font-family: var(--font-title);
+      font-size: 32px;
+      font-weight: 900;
+      color: #ffffff;
+      text-transform: uppercase;
+      letter-spacing: 3px;
+      background: linear-gradient(180deg, #ffffff 0%, var(--primary-cyan) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 0 10px rgba(0, 243, 255, 0.6));
+    }
+
+    .modal-desc {
+      font-size: 14px;
+      color: #c0d8ea;
+      line-height: 1.6;
+    }
+
+    .controls-guide {
+      background: rgba(0, 0, 0, 0.4);
+      border: 1px dashed rgba(0, 243, 255, 0.3);
+      border-radius: 8px;
+      padding: 14px;
+      width: 100%;
+      text-align: left;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      color: var(--neon-yellow);
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .btn-main {
+      background: linear-gradient(135deg, var(--primary-cyan) 0%, #0088ff 100%);
+      border: none;
+      color: #000;
+      font-family: var(--font-title);
+      font-size: 18px;
+      font-weight: 800;
+      padding: 14px 40px;
+      border-radius: 6px;
+      cursor: pointer;
+      letter-spacing: 2px;
+      box-shadow: 0 0 20px rgba(0, 243, 255, 0.4);
+      transition: all 0.2s ease;
+    }
+
+    .btn-main:hover {
+      transform: scale(1.05);
+      box-shadow: 0 0 30px var(--primary-cyan);
+    }
+  </style>
+</head>
+<body>
+  <div id="gameContainer">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Game HUD -->
+    <div class="ui-layer">
+      <div class="hud-top">
+        <!-- Health & Fuel Status -->
+        <div class="hud-panel status-group">
+          <div class="meter-label">
+            <span>HULL INTEGRITY</span>
+            <span id="txtHealth">100%</span>
+          </div>
+          <div class="meter-bar">
+            <div id="fillHealth" class="meter-fill fill-health" style="width: 100%;"></div>
+          </div>
+
+          <div class="meter-label" style="margin-top: 4px;">
+            <span>ANTI-GRAV FUEL</span>
+            <span id="txtFuel">100%</span>
+          </div>
+          <div class="meter-bar">
+            <div id="fillFuel" class="meter-fill fill-fuel" style="width: 100%;"></div>
+          </div>
+
+          <div class="meter-label" style="margin-top: 4px;">
+            <span>PASSENGER BAY (<span id="passCount">0</span>/16)</span>
+            <span id="txtStatus" style="color: var(--primary-cyan);">READY</span>
+          </div>
+          <div class="passenger-slots" id="passSlots"></div>
+        </div>
+
+        <!-- Radar -->
+        <div class="radar-container">
+          <div class="radar-box">
+            <canvas id="radarCanvas"></canvas>
+          </div>
+          <div class="radar-title">SECTOR TACTICAL RADAR</div>
+        </div>
+
+        <!-- Score & Controls -->
+        <div class="hud-panel score-group">
+          <div class="meter-label">TOTAL SCORE</div>
+          <div id="txtScore" class="stat-value">000000</div>
+          <div id="txtRescued" class="stat-sub">SAVED: 0 / 64</div>
+          <div class="top-actions">
+            <button id="btnSound" class="btn-icon">AUDIO: ON</button>
+            <button id="btnPause" class="btn-icon">PAUSE (P)</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Touch Overlay Controls -->
+      <div class="touch-controls">
+        <div class="dpad-group">
+          <div></div>
+          <div class="touch-btn" id="btnUp">▲</div>
+          <div></div>
+          <div class="touch-btn" id="btnLeft">◄</div>
+          <div class="touch-btn" id="btnDown">▼</div>
+          <div class="touch-btn" id="btnRight">►</div>
+        </div>
+        <div class="action-group">
+          <div class="touch-btn" id="btnDir" style="grid-column: span 2; font-size:12px;">TURN (E)</div>
+          <div class="touch-btn" id="btnFire" style="background: rgba(255, 0, 85, 0.2); border-color: var(--primary-pink);">LASER</div>
+          <div class="touch-btn" id="btnBomb" style="background: rgba(255, 230, 0, 0.2); border-color: var(--neon-yellow);">BOMB</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Start Modal -->
+    <div id="startModal" class="modal-overlay active">
+      <div class="modal-card">
+        <h1 class="modal-title">賽博救援：浮空重構</h1>
+        <p class="modal-desc">
+          駕駛「賽博反重力浮空艇」深入敵方賽博都市戰區。摧毀監獄基地，救援受困公民，並安全載回己方高科技基地！注意空中無人機與地面防空砲台的猛烈攻擊！
+        </p>
+        <div class="controls-guide">
+          <div>W / ▲ : 升力推進</div>
+          <div>S / ▼ : 下降</div>
+          <div>A / D / ◄ ► : 左右飛行</div>
+          <div>E / X : 轉換船頭方向</div>
+          <div>J / Space : 雷射主砲</div>
+          <div>K / Shift : 投擲重力炸彈</div>
+        </div>
+        <button id="btnStart" class="btn-main">發動浮空艇引擎</button>
+      </div>
+    </div>
+
+    <!-- Pause Modal -->
+    <div id="pauseModal" class="modal-overlay">
+      <div class="modal-card">
+        <h1 class="modal-title">任務暫停</h1>
+        <p class="modal-desc">浮空艇系統處於待命狀態。</p>
+        <button id="btnResume" class="btn-main">繼續任務</button>
+      </div>
+    </div>
+
+    <!-- Game Over Modal -->
+    <div id="gameOverModal" class="modal-overlay">
+      <div class="modal-card">
+        <h1 class="modal-title" style="background: linear-gradient(180deg, #fff 0%, #ff0055 100%); -webkit-background-clip: text;">浮空艇摧毀</h1>
+        <p class="modal-desc" id="txtGameOverDesc">機體受到嚴重損害並墜毀於戰區中...</p>
+        <div id="finalScoreArea" style="font-family: var(--font-title); font-size: 24px; color: var(--neon-yellow);">
+          最終得分: 0
+        </div>
+        <button id="btnRestart" class="btn-main">重新部署機體</button>
+      </div>
+    </div>
+
+    <!-- Victory Modal -->
+    <div id="victoryModal" class="modal-overlay">
+      <div class="modal-card">
+        <h1 class="modal-title" style="background: linear-gradient(180deg, #fff 0%, #00ff66 100%); -webkit-background-clip: text;">救援任務完成！</h1>
+        <p class="modal-desc">所有受困公民已成功撤離，賽博戰區完全解放！</p>
+        <div id="victoryScoreArea" style="font-family: var(--font-title); font-size: 24px; color: var(--primary-cyan);">
+          最終得分: 0
+        </div>
+        <button id="btnVictoryRestart" class="btn-main">再次執行任務</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* ==========================================================================
+       CYBER RESCUE: HOVER REFACTOR - GAME ENGINE
+       Native HTML5 2D Canvas, Web Audio API Synthesizer, Procedural Graphics
+       ========================================================================== */
+
+    // Sound Synthesizer (Web Audio API)
+    class SoundEngine {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+        this.thrusterGain = null;
+        this.thrusterOsc = null;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          this.ctx = new AudioContext();
+          this.setupThruster();
+        }
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      setupThruster() {
+        if (!this.ctx) return;
+        this.thrusterOsc = this.ctx.createOscillator();
+        this.thrusterOsc.type = 'sawtooth';
+        this.thrusterOsc.frequency.setValueAtTime(40, this.ctx.currentTime);
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(120, this.ctx.currentTime);
+
+        this.thrusterGain = this.ctx.createGain();
+        this.thrusterGain.gain.setValueAtTime(0, this.ctx.currentTime);
+
+        this.thrusterOsc.connect(filter);
+        filter.connect(this.thrusterGain);
+        this.thrusterGain.connect(this.ctx.destination);
+        this.thrusterOsc.start();
+      }
+
+      setThrusterVolume(vol, pitch = 40) {
+        if (this.muted || !this.thrusterGain) return;
+        const now = this.ctx.currentTime;
+        this.thrusterGain.gain.setTargetAtTime(vol * 0.15, now, 0.05);
+        this.thrusterOsc.frequency.setTargetAtTime(pitch, now, 0.05);
+      }
+
+      playLaser() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(800, now);
+        osc.frequency.exponentialRampToValueAtTime(150, now + 0.12);
+
+        gain.gain.setValueAtTime(0.2, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.12);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.12);
+      }
+
+      playExplosion() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const bufferSize = this.ctx.sampleRate * 0.4;
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = Math.random() * 2 - 1;
+        }
+
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buffer;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(400, now);
+        filter.frequency.linearRampToValueAtTime(30, now + 0.4);
+
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.4, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.4);
+
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.ctx.destination);
+        noise.start(now);
+      }
+
+      playBoarding() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        [523.25, 659.25, 783.99].forEach((freq, idx) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.06);
+          gain.gain.setValueAtTime(0.15, now + idx * 0.06);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + idx * 0.06 + 0.1);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now + idx * 0.06);
+          osc.stop(now + idx * 0.06 + 0.1);
+        });
+      }
+
+      playUnload() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        [440, 554.37, 659.25, 880].forEach((freq, idx) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.08);
+          gain.gain.setValueAtTime(0.2, now + idx * 0.08);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + idx * 0.08 + 0.15);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now + idx * 0.08);
+          osc.stop(now + idx * 0.08 + 0.15);
+        });
+      }
+    }
+
+    const audio = new SoundEngine();
+
+    // Game Parameters & Constants
+    const WORLD_WIDTH = 16000;
+    const WORLD_HEIGHT = 1000;
+    const GROUND_Y = 880;
+    const BASE_START_X = 200;
+    const BASE_END_X = 1400;
+
+    // Canvas Setup
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const radarCanvas = document.getElementById('radarCanvas');
+    const radarCtx = radarCanvas.getContext('2d');
+
+    let width, height;
+    function resizeCanvas() {
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = width;
+      canvas.height = height;
+      radarCanvas.width = radarCanvas.clientWidth;
+      radarCanvas.height = radarCanvas.clientHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    // Input Controller
+    const keys = {};
+    window.addEventListener('keydown', e => {
+      keys[e.code] = true;
+      if (e.code === 'KeyE' || e.code === 'KeyX') {
+        if (game && game.player) game.player.toggleDirection();
+      }
+      if (e.code === 'KeyP') {
+        if (game) game.togglePause();
+      }
+    });
+    window.addEventListener('keyup', e => keys[e.code] = false);
+
+    // Touch Button Binding Helpers
+    function bindTouchBtn(id, keyCode) {
+      const btn = document.getElementById(id);
+      if (!btn) return;
+      btn.addEventListener('touchstart', e => { e.preventDefault(); keys[keyCode] = true; });
+      btn.addEventListener('touchend', e => { e.preventDefault(); keys[keyCode] = false; });
+      btn.addEventListener('mousedown', () => keys[keyCode] = true);
+      btn.addEventListener('mouseup', () => keys[keyCode] = false);
+    }
+    bindTouchBtn('btnUp', 'KeyW');
+    bindTouchBtn('btnDown', 'KeyS');
+    bindTouchBtn('btnLeft', 'KeyA');
+    bindTouchBtn('btnRight', 'KeyD');
+    bindTouchBtn('btnFire', 'Space');
+    bindTouchBtn('btnBomb', 'KeyK');
+    document.getElementById('btnDir').addEventListener('click', () => {
+      if (game && game.player) game.player.toggleDirection();
+    });
+
+    // Particle Class
+    class Particle {
+      constructor(x, y, vx, vy, color, size, life) {
+        this.x = x;
+        this.y = y;
+        this.vx = vx;
+        this.vy = vy;
+        this.color = color;
+        this.size = size;
+        this.life = life;
+        this.maxLife = life;
+      }
+      update() {
+        this.x += this.vx;
+        this.y += this.vy;
+        this.life--;
+      }
+      draw(c, camX, camY) {
+        c.save();
+        c.globalAlpha = Math.max(0, this.life / this.maxLife);
+        c.fillStyle = this.color;
+        c.shadowColor = this.color;
+        c.shadowBlur = 6;
+        c.beginPath();
+        c.arc(this.x - camX, this.y - camY, this.size, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+      }
+    }
+
+    // Floating Combat Text
+    class FloatingText {
+      constructor(x, y, text, color) {
+        this.x = x;
+        this.y = y;
+        this.text = text;
+        this.color = color;
+        this.life = 60;
+      }
+      update() {
+        this.y -= 1.2;
+        this.life--;
+      }
+      draw(c, camX, camY) {
+        c.save();
+        c.globalAlpha = Math.max(0, this.life / 60);
+        c.font = 'bold 16px Orbitron';
+        c.fillStyle = this.color;
+        c.shadowColor = this.color;
+        c.shadowBlur = 8;
+        c.fillText(this.text, this.x - camX, this.y - camY);
+        c.restore();
+      }
+    }
+
+    // Player Cyber Hovercraft
+    class Player {
+      constructor(x, y) {
+        this.x = x;
+        this.y = y;
+        this.vx = 0;
+        this.vy = 0;
+        this.angle = 0;
+        this.facing = 1; // 1: Right, -1: Left, 0: Facing Forward
+        this.health = 100;
+        this.fuel = 100;
+        this.passengers = 0;
+        this.maxCapacity = 16;
+        this.landed = false;
+        this.fireCooldown = 0;
+        this.bombCooldown = 0;
+        this.width = 60;
+        this.height = 24;
+      }
+
+      toggleDirection() {
+        if (this.facing === 1) this.facing = -1;
+        else if (this.facing === -1) this.facing = 0;
+        else this.facing = 1;
+      }
+
+      update(particles, projectiles, floatingTexts) {
+        // Controls Input
+        let thrusting = false;
+        if (keys['KeyW'] || keys['ArrowUp']) {
+          this.vy -= 0.45; // Enhanced Lift
+          thrusting = true;
+          this.fuel = Math.max(0, this.fuel - 0.01);
+          // Eject downward engine particles
+          for (let i = 0; i < 2; i++) {
+            particles.push(new Particle(
+              this.x + (Math.random() - 0.5) * 20,
+              this.y + 12,
+              (Math.random() - 0.5) * 1.5,
+              Math.random() * 4 + 2,
+              '#00f3ff',
+              Math.random() * 3 + 2,
+              20
+            ));
+          }
+        }
+        if (keys['KeyS'] || keys['ArrowDown']) {
+          this.vy += 0.35;
+        }
+        if (keys['KeyA'] || keys['ArrowLeft']) {
+          this.vx -= 0.38;
+          thrusting = true;
+          particles.push(new Particle(this.x + 25, this.y, Math.random() * 3 + 1, (Math.random() - 0.5) * 2, '#ff0055', 3, 15));
+        }
+        if (keys['KeyD'] || keys['ArrowRight']) {
+          this.vx += 0.38;
+          thrusting = true;
+          particles.push(new Particle(this.x - 25, this.y, -Math.random() * 3 - 1, (Math.random() - 0.5) * 2, '#ff0055', 3, 15));
+        }
+
+        audio.setThrusterVolume(thrusting ? 1 : 0, 40 + Math.abs(this.vx) * 5 + Math.abs(this.vy) * 5);
+
+        // Auto-Hover & Air Resistance (Prevents slippery drift)
+        this.vy += 0.10; // Gentle Gravity
+        this.vx *= 0.92; // Smooth Damping
+        this.vy *= 0.94;
+
+        this.x += this.vx;
+        this.y += this.vy;
+
+        // Boundaries: X World & Strict Y Flying Ceiling
+        this.x = Math.max(50, Math.min(WORLD_WIDTH - 50, this.x));
+        const CEILING_Y = 140; // Prevent infinite altitude flying
+        if (this.y < CEILING_Y) {
+          this.y = CEILING_Y;
+          this.vy = Math.max(0, this.vy);
+        }
+
+        // Tilt Angle based on horizontal speed
+        this.angle = (this.vx * 0.035);
+
+        // Ground Collision & Landing Check (Relaxed Tolerances)
+        const landingY = GROUND_Y - 20;
+        if (this.y >= landingY) {
+          const vSpeed = Math.abs(this.vy);
+          const hSpeed = Math.abs(this.vx);
+          this.y = landingY;
+          this.vy = 0;
+
+          if (vSpeed > 6.5 || hSpeed > 5.5) {
+            // Hard Landing Damage (Only for extreme impacts)
+            const dmg = Math.floor((vSpeed - 6) * 3);
+            this.health = Math.max(0, this.health - dmg);
+            floatingTexts.push(new FloatingText(this.x, this.y - 30, `HARD LANDING! -${dmg} HP`, '#ff0055'));
+            audio.playExplosion();
+            for (let i = 0; i < 15; i++) {
+              particles.push(new Particle(this.x, this.y + 10, (Math.random() - 0.5) * 6, -Math.random() * 4, '#ffe600', 4, 30));
+            }
+          } else {
+            this.landed = true;
+            this.angle = 0;
+            this.vx *= 0.7;
+          }
+        } else {
+          this.landed = false;
+        }
+
+        // Base Refill & Unload Logic
+        if (this.landed && this.x >= BASE_START_X && this.x <= BASE_END_X) {
+          if (this.health < 100) {
+            this.health = Math.min(100, this.health + 0.4);
+          }
+          if (this.fuel < 100) {
+            this.fuel = Math.min(100, this.fuel + 0.5);
+          }
+        }
+
+        // Fire Weapons
+        if (this.fireCooldown > 0) this.fireCooldown--;
+        if (this.bombCooldown > 0) this.bombCooldown--;
+
+        if ((keys['Space'] || keys['KeyJ']) && this.fireCooldown === 0) {
+          this.fireLaser(projectiles);
+          this.fireCooldown = 10;
+        }
+        if ((keys['KeyK'] || keys['ShiftLeft'] || keys['ShiftRight']) && this.bombCooldown === 0) {
+          this.dropBomb(projectiles);
+          this.bombCooldown = 25;
+        }
+      }
+
+      fireLaser(projectiles) {
+        audio.playLaser();
+        let dirX = this.facing;
+        let dirY = 0;
+        if (this.facing === 0) { dirX = 0; dirY = 1; } // Shoot straight down if facing front
+        projectiles.push(new Laser(this.x + dirX * 30, this.y + dirY * 10, dirX * 16, dirY * 16, true));
+      }
+
+      dropBomb(projectiles) {
+        audio.playLaser();
+        projectiles.push(new Bomb(this.x, this.y + 15, this.vx * 0.5, 5, true));
+      }
+
+      draw(c, camX, camY) {
+        c.save();
+        c.translate(this.x - camX, this.y - camY);
+        c.rotate(this.angle);
+
+        // Neon Glow
+        c.shadowColor = '#00f3ff';
+        c.shadowBlur = 12;
+
+        if (this.facing === 0) {
+          // Facing Front
+          c.fillStyle = '#0a1428';
+          c.strokeStyle = '#00f3ff';
+          c.lineWidth = 2;
+          c.beginPath();
+          c.roundRect(-24, -12, 48, 24, 6);
+          c.fill();
+          c.stroke();
+
+          // Cockpit Glass
+          c.fillStyle = '#00f3ff';
+          c.fillRect(-12, -6, 24, 12);
+
+          // Rotors / Anti-Grav Pads
+          c.fillStyle = '#ff0055';
+          c.fillRect(-32, -4, 8, 16);
+          c.fillRect(24, -4, 8, 16);
+        } else {
+          // Facing Left (-1) or Right (1)
+          const dir = this.facing;
+          c.scale(dir, 1);
+
+          // Craft Main Fuselage
+          c.fillStyle = '#0a1428';
+          c.strokeStyle = '#00f3ff';
+          c.lineWidth = 2.5;
+
+          c.beginPath();
+          c.moveTo(-30, 8);
+          c.lineTo(-20, -12);
+          c.lineTo(15, -12);
+          c.lineTo(32, 2);
+          c.lineTo(20, 10);
+          c.lineTo(-30, 8);
+          c.closePath();
+          c.fill();
+          c.stroke();
+
+          // Cockpit Windshield
+          c.fillStyle = 'rgba(0, 243, 255, 0.7)';
+          c.beginPath();
+          c.moveTo(5, -10);
+          c.lineTo(26, 0);
+          c.lineTo(15, 6);
+          c.lineTo(5, 6);
+          c.closePath();
+          c.fill();
+
+          // Tail Wing & Rotor
+          c.strokeStyle = '#ff0055';
+          c.lineWidth = 2;
+          c.beginPath();
+          c.moveTo(-24, -4);
+          c.lineTo(-36, -16);
+          c.lineTo(-30, -16);
+          c.stroke();
+
+          // Passenger Cabin Windows
+          for (let i = 0; i < 4; i++) {
+            c.fillStyle = (i < this.passengers) ? '#ffe600' : 'rgba(255,255,255,0.2)';
+            c.fillRect(-12 + i * 6, -2, 4, 5);
+          }
+
+          // Landing Skids
+          c.strokeStyle = '#a0c0d0';
+          c.lineWidth = 2;
+          c.beginPath();
+          c.moveTo(-20, 10);
+          c.lineTo(-20, 16);
+          c.lineTo(18, 16);
+          c.lineTo(18, 10);
+          c.stroke();
+        }
+
+        c.restore();
+      }
+    }
+
+    // Weapons / Projectiles
+    class Laser {
+      constructor(x, y, vx, vy, isPlayer) {
+        this.x = x;
+        this.y = y;
+        this.vx = vx;
+        this.vy = vy;
+        this.isPlayer = isPlayer;
+        this.life = 90;
+      }
+      update() {
+        this.x += this.vx;
+        this.y += this.vy;
+        this.life--;
+      }
+      draw(c, camX, camY) {
+        c.save();
+        c.strokeStyle = this.isPlayer ? '#00f3ff' : '#ff0055';
+        c.shadowColor = c.strokeStyle;
+        c.shadowBlur = 10;
+        c.lineWidth = 3;
+        c.beginPath();
+        c.moveTo(this.x - camX, this.y - camY);
+        c.lineTo(this.x - this.vx * 0.8 - camX, this.y - this.vy * 0.8 - camY);
+        c.stroke();
+        c.restore();
+      }
+    }
+
+    class Bomb {
+      constructor(x, y, vx, vy, isPlayer) {
+        this.x = x;
+        this.y = y;
+        this.vx = vx;
+        this.vy = vy;
+        this.isPlayer = isPlayer;
+        this.life = 120;
+      }
+      update() {
+        this.vy += 0.25; // gravity
+        this.x += this.vx;
+        this.y += this.vy;
+        this.life--;
+      }
+      draw(c, camX, camY) {
+        c.save();
+        c.fillStyle = '#ffe600';
+        c.shadowColor = '#ffe600';
+        c.shadowBlur = 8;
+        c.beginPath();
+        c.arc(this.x - camX, this.y - camY, 5, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+      }
+    }
+
+    // Cyber Cage / Hostage Prison
+    class PrisonerCage {
+      constructor(x, hostageCount) {
+        this.x = x;
+        this.y = GROUND_Y - 40;
+        this.width = 90;
+        this.height = 40;
+        this.health = 50;
+        this.maxHealth = 50;
+        this.broken = false;
+        this.hostageCount = hostageCount;
+      }
+      draw(c, camX, camY) {
+        if (this.broken) return;
+        c.save();
+        const drawX = this.x - camX;
+        const drawY = this.y - camY;
+
+        // Energy Shield
+        c.fillStyle = 'rgba(255, 230, 0, 0.15)';
+        c.strokeStyle = '#ffe600';
+        c.lineWidth = 2;
+        c.shadowColor = '#ffe600';
+        c.shadowBlur = 12;
+        c.fillRect(drawX, drawY, this.width, this.height);
+        c.strokeRect(drawX, drawY, this.width, this.height);
+
+        // Cage Bars
+        c.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+        c.lineWidth = 1.5;
+        for (let i = 15; i < this.width; i += 15) {
+          c.beginPath();
+          c.moveTo(drawX + i, drawY);
+          c.lineTo(drawX + i, drawY + this.height);
+          c.stroke();
+        }
+
+        // Hostage silhouettes inside
+        c.fillStyle = '#00f3ff';
+        for (let i = 0; i < Math.min(6, this.hostageCount); i++) {
+          c.fillRect(drawX + 10 + i * 12, drawY + 20, 6, 15);
+        }
+
+        // Health Bar
+        c.fillStyle = 'rgba(0,0,0,0.5)';
+        c.fillRect(drawX, drawY - 10, this.width, 4);
+        c.fillStyle = '#ffe600';
+        c.fillRect(drawX, drawY - 10, (this.health / this.maxHealth) * this.width, 4);
+
+        c.restore();
+      }
+    }
+
+    // Hostage / Citizen Entity
+    class Hostage {
+      constructor(x, y) {
+        this.x = x;
+        this.y = y;
+        this.state = 'WANDERING'; // WANDERING, RUNNING, BOARDED, SAVED, DEAD
+        this.vx = (Math.random() - 0.5) * 1.5;
+        this.animTimer = Math.random() * 100;
+        this.width = 10;
+        this.height = 18;
+      }
+
+      update(player, particles, floatingTexts) {
+        if (this.state === 'BOARDED' || this.state === 'SAVED' || this.state === 'DEAD') return;
+
+        this.animTimer++;
+        const distToPlayer = Math.hypot(player.x - this.x, player.y - this.y);
+
+        if (player.landed && distToPlayer < 350 && player.passengers < player.maxCapacity) {
+          this.state = 'RUNNING';
+          const dir = player.x > this.x ? 1 : -1;
+          this.vx = dir * 2.2;
+
+          // Boarding Check
+          if (Math.abs(player.x - this.x) < 25) {
+            this.state = 'BOARDED';
+            player.passengers++;
+            audio.playBoarding();
+            floatingTexts.push(new FloatingText(player.x, player.y - 20, '+1 BOARDED', '#00f3ff'));
+          }
+        } else {
+          this.state = 'WANDERING';
+          if (Math.random() < 0.02) this.vx = (Math.random() - 0.5) * 1.5;
+        }
+
+        this.x += this.vx;
+        this.y = GROUND_Y - 18;
+      }
+
+      draw(c, camX, camY) {
+        if (this.state === 'BOARDED' || this.state === 'SAVED' || this.state === 'DEAD') return;
+        c.save();
+        const drawX = this.x - camX;
+        const drawY = this.y - camY;
+
+        // Stickman Body & Neon Helmet
+        c.strokeStyle = '#00f3ff';
+        c.shadowColor = '#00f3ff';
+        c.shadowBlur = 6;
+        c.lineWidth = 2;
+
+        // Head
+        c.beginPath();
+        c.arc(drawX, drawY - 12, 4, 0, Math.PI * 2);
+        c.stroke();
+
+        // Body & Legs Animation
+        const runCycle = Math.sin(this.animTimer * 0.2);
+        c.beginPath();
+        c.moveTo(drawX, drawY - 8);
+        c.lineTo(drawX, drawY);
+
+        if (this.state === 'RUNNING') {
+          c.lineTo(drawX - 4 * runCycle, drawY + 8);
+          c.moveTo(drawX, drawY);
+          c.lineTo(drawX + 4 * runCycle, drawY + 8);
+          // Waving Arms
+          c.moveTo(drawX, drawY - 6);
+          c.lineTo(drawX + 6, drawY - 12 + Math.sin(this.animTimer * 0.3) * 4);
+        } else {
+          c.lineTo(drawX - 3, drawY + 8);
+          c.moveTo(drawX, drawY);
+          c.lineTo(drawX + 3, drawY + 8);
+        }
+        c.stroke();
+        c.restore();
+      }
+    }
+
+    // Enemies: Ground Turret & Air Interceptor Drone
+    class Enemy {
+      constructor(x, y, type) {
+        this.x = x;
+        this.y = y;
+        this.type = type; // 'TURRET', 'DRONE', 'TANK'
+        this.health = type === 'TANK' ? 40 : (type === 'TURRET' ? 30 : 20);
+        this.maxHealth = this.health;
+        this.shootTimer = Math.floor(Math.random() * 60);
+        this.vx = type === 'DRONE' ? 1.5 : (type === 'TANK' ? 1 : 0);
+      }
+
+      update(player, projectiles) {
+        const dist = Math.hypot(player.x - this.x, player.y - this.y);
+
+        if (this.type === 'DRONE') {
+          // Patrol & Chase Player
+          if (dist < 600) {
+            this.x += (player.x - this.x) * 0.015;
+            this.y += (player.y - 100 - this.y) * 0.015;
+          } else {
+            this.x += this.vx;
+            if (this.x > WORLD_WIDTH - 200 || this.x < 1500) this.vx *= -1;
+          }
+        } else if (this.type === 'TANK') {
+          this.x += this.vx;
+          if (Math.random() < 0.01) this.vx *= -1;
+        }
+
+        // Shooting AI
+        this.shootTimer++;
+        if (dist < 500 && this.shootTimer > 80) {
+          this.shootTimer = 0;
+          const angle = Math.atan2(player.y - this.y, player.x - this.x);
+          projectiles.push(new Laser(
+            this.x, this.y,
+            Math.cos(angle) * 8, Math.sin(angle) * 8,
+            false
+          ));
+        }
+      }
+
+      draw(c, camX, camY) {
+        c.save();
+        const drawX = this.x - camX;
+        const drawY = this.y - camY;
+
+        c.strokeStyle = '#ff0055';
+        c.shadowColor = '#ff0055';
+        c.shadowBlur = 8;
+        c.lineWidth = 2;
+
+        if (this.type === 'TURRET') {
+          c.fillStyle = '#1a040d';
+          c.fillRect(drawX - 16, drawY - 12, 32, 24);
+          c.strokeRect(drawX - 16, drawY - 12, 32, 24);
+          // Barrel
+          c.beginPath();
+          c.moveTo(drawX, drawY - 8);
+          c.lineTo(drawX - 20, drawY - 20);
+          c.stroke();
+        } else if (this.type === 'DRONE') {
+          c.fillStyle = '#ff0055';
+          c.beginPath();
+          c.moveTo(drawX, drawY - 10);
+          c.lineTo(drawX + 15, drawY + 8);
+          c.lineTo(drawX - 15, drawY + 8);
+          c.closePath();
+          c.fill();
+          c.stroke();
+        } else if (this.type === 'TANK') {
+          c.fillStyle = '#280a14';
+          c.fillRect(drawX - 20, drawY - 10, 40, 20);
+          c.strokeRect(drawX - 20, drawY - 10, 40, 20);
+          c.fillRect(drawX - 10, drawY - 18, 20, 8);
+        }
+
+        c.restore();
+      }
+    }
+
+    // Main Game Controller
+    class Game {
+      constructor() {
+        this.state = 'START'; // START, PLAYING, PAUSED, GAMEOVER, VICTORY
+        this.score = 0;
+        this.rescuedCount = 0;
+        this.totalHostages = 64;
+        this.camX = 0;
+        this.camY = 0;
+
+        this.player = new Player(800, GROUND_Y - 40);
+        this.particles = [];
+        this.projectiles = [];
+        this.floatingTexts = [];
+        this.cages = [];
+        this.hostages = [];
+        this.enemies = [];
+
+        this.initWorld();
+        this.bindEvents();
+      }
+
+      initWorld() {
+        // Create Cages & Prisoners across 5 Enemy Sector Locations
+        const cagePositions = [3200, 6000, 9000, 12000, 14500];
+        cagePositions.forEach((posX, idx) => {
+          const count = idx === 4 ? 16 : 12;
+          this.cages.push(new PrisonerCage(posX, count));
+
+          // Spawn nearby defender enemies
+          this.enemies.push(new Enemy(posX - 100, GROUND_Y - 12, 'TURRET'));
+          this.enemies.push(new Enemy(posX + 150, GROUND_Y - 12, 'TANK'));
+          this.enemies.push(new Enemy(posX, GROUND_Y - 250, 'DRONE'));
+        });
+
+        // Add extra patrolling air drones
+        for (let x = 2500; x < 15000; x += 1800) {
+          this.enemies.push(new Enemy(x, 200 + Math.random() * 300, 'DRONE'));
+        }
+      }
+
+      bindEvents() {
+        document.getElementById('btnStart').addEventListener('click', () => {
+          audio.init();
+          document.getElementById('startModal').classList.remove('active');
+          this.state = 'PLAYING';
+        });
+
+        document.getElementById('btnPause').addEventListener('click', () => this.togglePause());
+        document.getElementById('btnResume').addEventListener('click', () => this.togglePause());
+
+        const restart = () => {
+          location.reload();
+        };
+        document.getElementById('btnRestart').addEventListener('click', restart);
+        document.getElementById('btnVictoryRestart').addEventListener('click', restart);
+
+        document.getElementById('btnSound').addEventListener('click', e => {
+          audio.muted = !audio.muted;
+          e.target.innerText = audio.muted ? 'AUDIO: OFF' : 'AUDIO: ON';
+        });
+      }
+
+      togglePause() {
+        if (this.state === 'PLAYING') {
+          this.state = 'PAUSED';
+          document.getElementById('pauseModal').classList.add('active');
+        } else if (this.state === 'PAUSED') {
+          this.state = 'PLAYING';
+          document.getElementById('pauseModal').classList.remove('active');
+        }
+      }
+
+      update() {
+        if (this.state !== 'PLAYING') return;
+
+        // Camera Smooth Follow Player
+        const targetCamX = this.player.x - width / 2;
+        this.camX += (targetCamX - this.camX) * 0.08;
+        this.camX = Math.max(0, Math.min(WORLD_WIDTH - width, this.camX));
+
+        // Player Update
+        this.player.update(this.particles, this.projectiles, this.floatingTexts);
+
+        // Check Unload at Base
+        if (this.player.landed && this.player.x >= BASE_START_X && this.player.x <= BASE_END_X) {
+          if (this.player.passengers > 0) {
+            this.player.passengers--;
+            this.rescuedCount++;
+            const points = 100;
+            this.score += points;
+            audio.playUnload();
+            this.floatingTexts.push(new FloatingText(this.player.x, this.player.y - 30, `+${points} SAVED!`, '#00ff66'));
+
+            // Capacity Full Bonus check
+            if (this.player.passengers === 0 && this.rescuedCount % 16 === 0) {
+              this.score += 1000;
+              this.floatingTexts.push(new FloatingText(this.player.x, this.player.y - 50, `FULL LOAD BONUS! +1000`, '#ffe600'));
+            }
+          }
+        }
+
+        // Check Game Over or Victory
+        if (this.player.health <= 0) {
+          this.state = 'GAMEOVER';
+          audio.playExplosion();
+          document.getElementById('txtGameOverDesc').innerText = `救援成果: 成功撤離 ${this.rescuedCount} 位公民。`;
+          document.getElementById('finalScoreArea').innerText = `最終得分: ${this.score}`;
+          document.getElementById('gameOverModal').classList.add('active');
+        } else if (this.rescuedCount >= this.totalHostages) {
+          this.state = 'VICTORY';
+          document.getElementById('victoryScoreArea').innerText = `最終得分: ${this.score}`;
+          document.getElementById('victoryModal').classList.add('active');
+        }
+
+        // Update Projectiles & Collisions
+        for (let i = this.projectiles.length - 1; i >= 0; i--) {
+          const p = this.projectiles[i];
+          p.update();
+
+          if (p.life <= 0 || p.y >= GROUND_Y - 5) {
+            // Impact spark or Bomb explosion
+            if (p instanceof Bomb) {
+              audio.playExplosion();
+              for (let k = 0; k < 25; k++) {
+                this.particles.push(new Particle(p.x, GROUND_Y - 10, (Math.random() - 0.5) * 8, -Math.random() * 6, '#ffe600', 5, 30));
+              }
+              // Bomb AoE Damage to cages and enemies
+              for (const cage of this.cages) {
+                if (!cage.broken && Math.abs(p.x - (cage.x + cage.width / 2)) < 90) {
+                  cage.health -= 35;
+                  if (cage.health <= 0) {
+                    cage.broken = true;
+                    this.floatingTexts.push(new FloatingText(cage.x + 20, cage.y - 20, 'PRISON BREACHED!', '#ffe600'));
+                    for (let h = 0; h < cage.hostageCount; h++) {
+                      this.hostages.push(new Hostage(cage.x + 10 + Math.random() * 60, GROUND_Y - 18));
+                    }
+                  }
+                }
+              }
+              for (let eIdx = this.enemies.length - 1; eIdx >= 0; eIdx--) {
+                const enemy = this.enemies[eIdx];
+                if (Math.hypot(p.x - enemy.x, GROUND_Y - enemy.y) < 80) {
+                  enemy.health -= 40;
+                  if (enemy.health <= 0) {
+                    this.score += 200;
+                    this.floatingTexts.push(new FloatingText(enemy.x, enemy.y - 15, '+200 Kills', '#ff0055'));
+                    this.enemies.splice(eIdx, 1);
+                  }
+                }
+              }
+            } else {
+              this.particles.push(new Particle(p.x, Math.min(p.y, GROUND_Y), 0, -1, p.isPlayer ? '#00f3ff' : '#ff0055', 4, 15));
+            }
+            this.projectiles.splice(i, 1);
+            continue;
+          }
+
+          // Player Laser hits Cages or Enemies
+          if (p.isPlayer) {
+            // Check Cages
+            for (const cage of this.cages) {
+              if (!cage.broken && p.x >= cage.x - 10 && p.x <= cage.x + cage.width + 10 && p.y >= cage.y - 10 && p.y <= cage.y + cage.height + 10) {
+                cage.health -= 25;
+                this.projectiles.splice(i, 1);
+                if (cage.health <= 0) {
+                  cage.broken = true;
+                  audio.playExplosion();
+                  this.floatingTexts.push(new FloatingText(cage.x + 20, cage.y - 20, 'PRISON BREACHED!', '#ffe600'));
+                  // Release hostages
+                  for (let h = 0; h < cage.hostageCount; h++) {
+                    this.hostages.push(new Hostage(cage.x + 10 + Math.random() * 60, GROUND_Y - 18));
+                  }
+                }
+                break;
+              }
+            }
+
+            // Check Enemies
+            for (let eIdx = this.enemies.length - 1; eIdx >= 0; eIdx--) {
+              const enemy = this.enemies[eIdx];
+              if (Math.hypot(p.x - enemy.x, p.y - enemy.y) < 32) {
+                enemy.health -= 25;
+                this.projectiles.splice(i, 1);
+                if (enemy.health <= 0) {
+                  audio.playExplosion();
+                  this.score += 200;
+                  this.floatingTexts.push(new FloatingText(enemy.x, enemy.y - 15, '+200 Kills', '#ff0055'));
+                  for (let k = 0; k < 12; k++) {
+                    this.particles.push(new Particle(enemy.x, enemy.y, (Math.random() - 0.5) * 5, (Math.random() - 0.5) * 5, '#ff0055', 4, 25));
+                  }
+                  this.enemies.splice(eIdx, 1);
+                }
+                break;
+              }
+            }
+          } else {
+            // Enemy Laser hits Player (Gentler damage)
+            if (Math.hypot(p.x - this.player.x, p.y - this.player.y) < 30) {
+              this.player.health = Math.max(0, this.player.health - 4); // Reduced from 8 to 4
+              this.projectiles.splice(i, 1);
+              audio.playExplosion();
+              for (let k = 0; k < 6; k++) {
+                this.particles.push(new Particle(this.player.x, this.player.y, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4, '#ff0055', 3, 20));
+              }
+            }
+          }
+        }
+
+        // Update Hostages
+        for (const hostage of this.hostages) {
+          hostage.update(this.player, this.particles, this.floatingTexts);
+        }
+
+        // Update Enemies
+        for (const enemy of this.enemies) {
+          enemy.update(this.player, this.projectiles);
+        }
+
+        // Update Particles & Floating Text
+        for (let i = this.particles.length - 1; i >= 0; i--) {
+          this.particles[i].update();
+          if (this.particles[i].life <= 0) this.particles.splice(i, 1);
+        }
+
+        for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+          this.floatingTexts[i].update();
+          if (this.floatingTexts[i].life <= 0) this.floatingTexts.splice(i, 1);
+        }
+
+        // Update HUD UI
+        this.updateHUD();
+      }
+
+      updateHUD() {
+        document.getElementById('fillHealth').style.width = `${Math.max(0, this.player.health)}%`;
+        document.getElementById('txtHealth').innerText = `${Math.ceil(this.player.health)}%`;
+
+        document.getElementById('fillFuel').style.width = `${Math.max(0, this.player.fuel)}%`;
+        document.getElementById('txtFuel').innerText = `${Math.ceil(this.player.fuel)}%`;
+
+        document.getElementById('passCount').innerText = this.player.passengers;
+        document.getElementById('txtScore').innerText = String(this.score).padStart(6, '0');
+        document.getElementById('txtRescued').innerText = `SAVED: ${this.rescuedCount} / ${this.totalHostages}`;
+
+        // Passenger Slot Lights
+        const slotContainer = document.getElementById('passSlots');
+        if (slotContainer.children.length === 0) {
+          for (let i = 0; i < 16; i++) {
+            const div = document.createElement('div');
+            div.className = 'pass-slot';
+            slotContainer.appendChild(div);
+          }
+        }
+        for (let i = 0; i < 16; i++) {
+          slotContainer.children[i].className = i < this.player.passengers ? 'pass-slot active' : 'pass-slot';
+        }
+      }
+
+      draw() {
+        ctx.clearRect(0, 0, width, height);
+
+        // 1. Cyberpunk Parallax Background Sky
+        ctx.fillStyle = '#050814';
+        ctx.fillRect(0, 0, width, height);
+
+        // Parallax Skyline
+        ctx.fillStyle = '#0a1024';
+        const bgOffset = this.camX * 0.2;
+        for (let i = 0; i < 40; i++) {
+          const bX = (i * 350 - bgOffset) % 14000;
+          const bW = 120 + (i % 5) * 30;
+          const bH = 250 + (i % 7) * 40;
+          ctx.fillRect(bX, GROUND_Y - bH, bW, bH);
+          // Neon window lights
+          ctx.fillStyle = (i % 2 === 0) ? 'rgba(0, 243, 255, 0.15)' : 'rgba(255, 0, 85, 0.15)';
+          ctx.fillRect(bX + 15, GROUND_Y - bH + 20, bW - 30, bH - 40);
+          ctx.fillStyle = '#0a1024';
+        }
+
+        // 2. Ground & Base Pad
+        ctx.fillStyle = '#0b1426';
+        ctx.fillRect(0 - this.camX, GROUND_Y, WORLD_WIDTH, height - GROUND_Y);
+
+        // Neon Horizon Line
+        ctx.strokeStyle = '#00f3ff';
+        ctx.shadowColor = '#00f3ff';
+        ctx.shadowBlur = 10;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0 - this.camX, GROUND_Y);
+        ctx.lineTo(WORLD_WIDTH - this.camX, GROUND_Y);
+        ctx.stroke();
+
+        // Safe Base Shield & Pad
+        ctx.fillStyle = 'rgba(0, 243, 255, 0.08)';
+        ctx.strokeStyle = '#00f3ff';
+        ctx.lineWidth = 3;
+        ctx.fillRect(BASE_START_X - this.camX, GROUND_Y - 200, BASE_END_X - BASE_START_X, 200);
+        ctx.strokeRect(BASE_START_X - this.camX, GROUND_Y - 200, BASE_END_X - BASE_START_X, 200);
+
+        ctx.fillStyle = '#00f3ff';
+        ctx.font = 'bold 20px Orbitron';
+        ctx.fillText('RESCUE BASE ALPHA - SAFE ZONE', BASE_START_X + 50 - this.camX, GROUND_Y - 160);
+
+        // 3. Draw Cages
+        for (const cage of this.cages) cage.draw(ctx, this.camX, this.camY);
+
+        // 4. Draw Hostages
+        for (const hostage of this.hostages) hostage.draw(ctx, this.camX, this.camY);
+
+        // 5. Draw Enemies
+        for (const enemy of this.enemies) enemy.draw(ctx, this.camX, this.camY);
+
+        // 6. Draw Player
+        this.player.draw(ctx, this.camX, this.camY);
+
+        // 7. Draw Projectiles & Particles
+        for (const p of this.projectiles) p.draw(ctx, this.camX, this.camY);
+        for (const part of this.particles) part.draw(ctx, this.camX, this.camY);
+        for (const ft of this.floatingTexts) ft.draw(ctx, this.camX, this.camY);
+
+        // 8. Draw Tactical Radar
+        this.drawRadar();
+      }
+
+      drawRadar() {
+        radarCtx.clearRect(0, 0, radarCanvas.width, radarCanvas.height);
+        const rW = radarCanvas.width;
+        const rH = radarCanvas.height;
+        const scaleX = rW / WORLD_WIDTH;
+
+        // Base Marker
+        radarCtx.fillStyle = 'rgba(0, 243, 255, 0.3)';
+        radarCtx.fillRect(BASE_START_X * scaleX, 0, (BASE_END_X - BASE_START_X) * scaleX, rH);
+
+        // Hostages / Cages
+        radarCtx.fillStyle = '#ffe600';
+        for (const cage of this.cages) {
+          if (!cage.broken) radarCtx.fillRect(cage.x * scaleX - 2, rH - 8, 5, 5);
+        }
+        radarCtx.fillStyle = '#00f3ff';
+        for (const h of this.hostages) {
+          if (h.state !== 'BOARDED' && h.state !== 'SAVED') radarCtx.fillRect(h.x * scaleX, rH - 6, 2, 4);
+        }
+
+        // Enemies
+        radarCtx.fillStyle = '#ff0055';
+        for (const e of this.enemies) {
+          radarCtx.fillRect(e.x * scaleX - 2, (e.y / WORLD_HEIGHT) * rH, 4, 4);
+        }
+
+        // Player Marker
+        radarCtx.fillStyle = '#ffffff';
+        radarCtx.shadowColor = '#00f3ff';
+        radarCtx.shadowBlur = 6;
+        radarCtx.fillRect(this.player.x * scaleX - 3, (this.player.y / WORLD_HEIGHT) * rH - 3, 6, 6);
+      }
+
+      loop() {
+        this.update();
+        this.draw();
+        requestAnimationFrame(() => this.loop());
+      }
+    }
+
+    // Initialize Game Instance
+    const game = new Game();
+    game.loop();
+  </script>
+</body>
+</html>
